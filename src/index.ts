@@ -7,11 +7,21 @@
  */
 export { GltfEditor, default } from './GltfEditor.js';
 export type { GltfEditorProps, EditorApi, EditorMode } from './GltfEditor.js';
-export { EditorControls, type GizmoMode } from './EditorControls.js';
+export {
+  EditorControls,
+  type GizmoMode,
+  type TransformEdit,
+} from './EditorControls.js';
+export {
+  SelectionHighlight,
+  type SelectionHighlightProps,
+} from './SelectionHighlight.js';
+export { groupTransformOps, type SelectedSnapshot } from './multiTransform.js';
 export {
   setTransform,
   createNode,
   deleteNode,
+  duplicateNode,
   reparent,
   setMaterialParam,
   insertKeyframe,

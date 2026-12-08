@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { GltfViewer, type ViewerCamera } from '@sudobility/gltf_viewer';
+import {
+  GltfViewer,
+  type PickModifiers,
+  type ViewerCamera,
+} from '@sudobility/gltf_viewer';
 import type {
   EditOp,
   Eid,
@@ -7,17 +11,26 @@ import type {
   NodeTransform,
 } from '@sudobility/gltf_types';
 import type { Object3D } from 'three';
-import { setTransform } from './ops/index.js';
-import { EditorControls, type GizmoMode } from './EditorControls.js';
+import { deleteNode, duplicateNode, setTransform } from './ops/index.js';
+import {
+  EditorControls,
+  type GizmoMode,
+  type TransformEdit,
+} from './EditorControls.js';
+import { SelectionHighlight } from './SelectionHighlight.js';
 
 export type EditorMode = 'object' | 'mesh' | 'uv';
 
-/** Imperative handle for the editor. */
+/** Imperative handle for the editor; operates on the current selection. */
 export interface EditorApi {
-  /** Emit a transform edit for a node (used by gizmos or programmatic edits). */
+  /** Emit a transform edit for one node (programmatic; gizmos use their own path). */
   transform(eid: Eid, transform: NodeTransform): void;
   /** Set the gizmo manipulation mode. */
   setGizmoMode(mode: GizmoMode): void;
+  /** Duplicate the current selection (shallow) and select the copies. */
+  duplicate(): void;
+  /** Delete the current selection (with each node's subtree). */
+  remove(): void;
 }
 
 export interface GltfEditorProps {
@@ -30,7 +43,7 @@ export interface GltfEditorProps {
   onSelectionChange?: (eids: Eid[]) => void;
   /** Initial gizmo mode; defaults to translate. */
   gizmoMode?: GizmoMode;
-  /** Disable the W/E/R keyboard shortcuts for gizmo mode. */
+  /** Disable the keyboard shortcuts (W/E/R, X/Delete, Shift+D). */
   disableHotkeys?: boolean;
   /** Emitted edit-ops; one array is one undo group. */
   onEdit: (ops: EditOp[]) => void;
@@ -53,15 +66,24 @@ function findByEid(
   return found;
 }
 
+/** A fresh, unique eid for a duplicated node (client-side; the op carries it). */
+function makeEid(): Eid {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  return typeof c?.randomUUID === 'function'
+    ? c.randomUUID()
+    : `eid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
- * Generic glTF editor: embeds the viewer, lets the user pick an object and
- * drag/rotate/scale it with a gizmo, and turns those actions into glTF edit-ops
- * via `onEdit`. No Blender knowledge, no network — the host (blender_lib)
- * persists ops and owns undo/redo + server sync.
+ * Generic glTF editor: embeds the viewer, lets the user pick one or more
+ * objects and drag/rotate/scale them with a gizmo, and turns those actions into
+ * glTF edit-ops via `onEdit`. No Blender knowledge, no network — the host
+ * (blender_lib) persists ops and owns undo/redo + server sync.
  *
- * Selection is click-to-select (click empty space to clear); the gizmo mode is
- * translate/rotate/scale, switchable with W/E/R or via the `EditorApi`. Each
- * gizmo drag emits one op on release, so it is a single undo step.
+ * Selection is click-to-select, shift/ctrl-click to add or toggle, click empty
+ * space to clear. The gizmo mode is translate/rotate/scale (W/E/R); X or Delete
+ * removes the selection and Shift+D duplicates it. Each gizmo drag, duplicate
+ * or delete emits one op-batch, so it is a single undo step.
  */
 export function GltfEditor({
   doc,
@@ -75,9 +97,30 @@ export function GltfEditor({
   onReady,
   className,
 }: GltfEditorProps) {
-  const [internalSel, setInternalSel] = useState<Eid | null>(null);
-  const selectedEid = selection ? (selection[0] ?? null) : internalSel;
+  const [internalSel, setInternalSel] = useState<Eid[]>([]);
+  const selectedEids = selection ?? internalSel;
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>(initialGizmoMode);
+
+  // A stable key so the resolved-object memo only recomputes on real changes,
+  // not on every render (which would thrash the gizmo's pivot effect).
+  const selectionKey = selectedEids.join('|');
+
+  const setSelection = useCallback(
+    (eids: Eid[]) => {
+      if (!selection) setInternalSel(eids);
+      onSelectionChange?.(eids);
+    },
+    [selection, onSelectionChange]
+  );
+
+  const emitBatch = useCallback(
+    (edits: TransformEdit[]) => {
+      if (edits.length > 0) {
+        onEdit(edits.map((e) => setTransform(e.eid, e.transform)));
+      }
+    },
+    [onEdit]
+  );
 
   const emitTransform = useCallback(
     (eid: Eid, transform: NodeTransform) => {
@@ -87,53 +130,86 @@ export function GltfEditor({
   );
 
   const handleSelect = useCallback(
-    (eid: Eid | null) => {
-      if (!selection) setInternalSel(eid);
-      onSelectionChange?.(eid ? [eid] : []);
+    (eid: Eid | null, mods: PickModifiers) => {
+      const cur = selectionKey ? selectionKey.split('|') : [];
+      let next: Eid[];
+      if (eid === null) next = mods.additive ? cur : [];
+      else if (mods.additive)
+        next = cur.includes(eid) ? cur.filter((x) => x !== eid) : [...cur, eid];
+      else next = [eid];
+      setSelection(next);
     },
-    [selection, onSelectionChange]
+    [selectionKey, setSelection]
   );
 
+  const duplicateSelection = useCallback(() => {
+    const cur = selectionKey ? selectionKey.split('|') : [];
+    if (cur.length === 0) return;
+    const pairs = cur.map((oldEid) => ({ oldEid, newEid: makeEid() }));
+    onEdit(pairs.map((p) => duplicateNode(p.oldEid, p.newEid, false)));
+    setSelection(pairs.map((p) => p.newEid));
+  }, [selectionKey, onEdit, setSelection]);
+
+  const deleteSelection = useCallback(() => {
+    const cur = selectionKey ? selectionKey.split('|') : [];
+    if (cur.length === 0) return;
+    onEdit(cur.map((eid) => deleteNode(eid)));
+    setSelection([]);
+  }, [selectionKey, onEdit, setSelection]);
+
   const api = useMemo<EditorApi>(
-    () => ({ transform: emitTransform, setGizmoMode }),
-    [emitTransform]
+    () => ({
+      transform: emitTransform,
+      setGizmoMode,
+      duplicate: duplicateSelection,
+      remove: deleteSelection,
+    }),
+    [emitTransform, duplicateSelection, deleteSelection]
   );
 
   useEffect(() => {
     onReady?.(api);
   }, [api, onReady]);
 
-  // W/E/R switch the gizmo mode, matching common 3D-editor conventions.
+  // Keyboard shortcuts, matching common 3D-editor conventions.
   useEffect(() => {
     if (disableHotkeys || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'w') setGizmoMode('translate');
       else if (e.key === 'e') setGizmoMode('rotate');
       else if (e.key === 'r') setGizmoMode('scale');
+      else if (e.key === 'Delete' || e.key === 'Backspace' || e.key === 'x')
+        deleteSelection();
+      else if (e.key === 'D' && e.shiftKey) duplicateSelection();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [disableHotkeys]);
+  }, [disableHotkeys, deleteSelection, duplicateSelection]);
 
-  const selected = useMemo(
-    () => findByEid(object, selectedEid),
-    [object, selectedEid]
-  );
+  const selectedObjects = useMemo(() => {
+    const eids = selectionKey ? selectionKey.split('|') : [];
+    return eids
+      .map((e) => findByEid(object, e))
+      .filter((o): o is Object3D => o !== null);
+  }, [object, selectionKey]);
 
   return (
     <GltfViewer
       doc={doc}
       object={object}
       camera={camera}
-      selection={selectedEid ? [selectedEid] : []}
+      selection={selectedEids}
       onSelect={handleSelect}
       className={className}
     >
       <EditorControls
-        selected={selected}
+        selected={selectedObjects}
         mode={gizmoMode}
-        onCommit={emitTransform}
+        onCommit={emitBatch}
       />
+      {selectedObjects.map((o) => (
+        <SelectionHighlight key={o.uuid} selected={o} />
+      ))}
     </GltfViewer>
   );
 }

@@ -26,6 +26,13 @@ export const createNode = (
 
 export const deleteNode = (eid: Eid): EditOp => ({ k: 'node.delete', eid });
 
+export const duplicateNode = (eid: Eid, newEid: Eid, deep = false): EditOp => ({
+  k: 'node.duplicate',
+  eid,
+  newEid,
+  deep,
+});
+
 export const reparent = (
   eid: Eid,
   parent: Eid | null,
@@ -61,6 +68,9 @@ export function invert(
         : null;
     case 'node.create':
       return { k: 'node.delete', eid: op.eid };
+    case 'node.duplicate':
+      // Undo a duplicate by deleting the copy it created.
+      return { k: 'node.delete', eid: op.newEid };
     case 'material.setParam':
       return prior
         ? {
