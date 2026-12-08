@@ -7,6 +7,7 @@
  */
 export { GltfEditor, default } from './GltfEditor.js';
 export type { GltfEditorProps, EditorApi, EditorMode } from './GltfEditor.js';
+export { EditorControls, type GizmoMode } from './EditorControls.js';
 export {
   setTransform,
   createNode,

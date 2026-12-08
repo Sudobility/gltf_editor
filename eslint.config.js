@@ -43,6 +43,8 @@ export default [
         AbortController: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
+        window: 'readonly',
+        KeyboardEvent: 'readonly',
       },
     },
     plugins: {
