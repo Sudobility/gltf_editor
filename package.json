@@ -1,6 +1,6 @@
 {
   "name": "@sudobility/gltf_editor",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Generic glTF editor (react-three-fiber): viewport controls + editing that emits glTF edit-ops, for the Blender web viewer/editor",
   "type": "module",
   "main": "./dist/index.js",
@@ -27,21 +27,21 @@
   ],
   "author": "Sudobility",
   "license": "BUSL-1.1",
-  "dependencies": {
-    "@sudobility/gltf_types": "^0.3.0",
-    "@sudobility/gltf_viewer": "^0.3.0"
-  },
   "peerDependencies": {
+    "@react-three/drei": ">=9.0.0",
+    "@react-three/fiber": ">=8.0.0",
+    "@sudobility/gltf_types": "^0.3.2",
+    "@sudobility/gltf_viewer": "^0.3.1",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
-    "three": ">=0.160.0",
-    "@react-three/fiber": ">=8.0.0",
-    "@react-three/drei": ">=9.0.0"
+    "three": ">=0.160.0"
   },
   "devDependencies": {
     "@eslint/js": "~9.39.5",
     "@react-three/drei": "~9.122.0",
     "@react-three/fiber": "~8.18.0",
+    "@sudobility/gltf_types": "^0.3.2",
+    "@sudobility/gltf_viewer": "^0.3.1",
     "@types/node": "~22.20.0",
     "@types/react": "~18.3.12",
     "@types/react-dom": "~18.3.1",

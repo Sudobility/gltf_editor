@@ -14,7 +14,7 @@ undo/redo + server sync.
 
 ## Peers
 
-`react`, `react-dom`, `three`, `@react-three/fiber`, `@react-three/drei`. Deps:
+`react`, `react-dom`, `three`, `@react-three/fiber`, `@react-three/drei`,
 `@sudobility/gltf_types`, `@sudobility/gltf_viewer`.
 
 Requires a `.npmrc` with `@sudobility:registry=https://npm.pkg.github.com` and a

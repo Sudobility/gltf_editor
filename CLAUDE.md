@@ -5,8 +5,8 @@ knowledge, no network**. The host (`blender_lib`) persists ops and owns undo/red
 Part of the design in the `blender_plans` repo.
 
 ## Stack
-- TypeScript (strict), ESM, JSX. Deps: `@sudobility/gltf_types`, `@sudobility/gltf_viewer`.
-- Peers: react, react-dom, three, @react-three/fiber, @react-three/drei.
+- TypeScript (strict), ESM, JSX.
+- Runtime peers include `@react-three/drei`, `@react-three/fiber`, `@sudobility/gltf_types`, `@sudobility/gltf_viewer`, `react`, `react-dom`, `three`.
 - Build: `tsc -p tsconfig.build.json && node scripts/fix-esm-imports.mjs`; vitest; eslint/prettier.
 - Published `@sudobility/gltf_editor` to GitHub Packages via `Sudobility/workflows` CI.
 
